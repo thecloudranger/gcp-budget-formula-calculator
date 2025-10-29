@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GCP Budget Formula</title>
+    <!-- Tailwind Play CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              brand: {
+                blue: "#007ACC",
+                blueDark: "#065EA5",
+                yellow: "#FFD966",
+                yellowDark: "#E6C651",
+                mint: "#D8F3DC",
+                sky: "#E6F2FF",
+                sand: "#FFF7E0",
+                gray: "#F2F2F2",
+              },
+            },
+            fontFamily: {
+              sans: [
+                "Roboto",
+                "ui-sans-serif",
+                "system-ui",
+                "Segoe UI",
+                "Helvetica",
+                "Arial",
+              ],
+              mono: [
+                "ui-monospace",
+                "SFMono-Regular",
+                "Menlo",
+                "Monaco",
+                "Consolas",
+                "Liberation Mono",
+                "monospace",
+              ],
+            },
+            boxShadow: {
+              soft: "0 10px 25px rgba(0,0,0,0.07)",
+            },
+          },
+        },
+      };
+    </script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+    <!-- html2pdf (html2canvas + jsPDF) -->
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"
+      integrity="sha512-GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSuIgh7mbzZ8zBps+dvLusV+eNQATqgA/HdeKFVgA5v3S/cIrLF7QnIg=="
+      crossorigin="anonymous"
+      referrerpolicy="no-referrer"
+    ></script>
+    <style>
+      @media print {
+        .no-print {
+          display: none !important;
+        }
+        body {
+          background: #fff;
+        }
+      }
+    </style>
+  </head>
+  <body
+    class="min-h-screen bg-gradient-to-br from-brand.sky via-white to-brand.sand text-slate-900 font-sans"
+  >
+    <div class="max-w-5xl mx-auto p-4 sm:p-8">
+      <!-- Header -->
+      <header class="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 class="text-3xl font-bold tracking-tight flex items-center gap-2">
+            <span class="inline-block h-6 w-6 rounded-lg bg-brand.blue"></span>
+            <span>GCP Budget Formula</span>
+          </h1>
+          <p class="text-sm sm:text-base text-slate-700">
+            Cloud Cost Edition —
+            <span class="italic text-brand.blueDark"
+              >Budget Confidence in Your Pocket</span
+            >
+          </p>
+        </div>
+        <div class="no-print flex items-center gap-3">
+          <button
+            id="exampleBtn"
+            class="inline-flex items-center gap-2 rounded-full bg-brand.yellow px-4 py-2 text-slate-900 text-sm font-medium shadow-soft hover:bg-brand.yellowDark transition"
+          >
+            🔄 Load Example
+          </button>
+          <button
+            id="exportPdfBtn"
+            class="inline-flex items-center gap-2 rounded-full bg-brand.yellow px-4 py-2 text-slate-900 text-sm font-semibold shadow-soft hover:bg-brand.yellowDark transition"
+          >
+            ⬇️ Export PDF
+          </button>
+          <button
+            id="resetBtn"
+            class="inline-flex items-center gap-2 rounded-full border-2 border-brand.blue px-4 py-2 text-brand.blue text-sm font-semibold hover:bg-white transition"
+          >
+            ♻️ Reset
+          </button>
+        </div>
+      </header>
+
+      <!-- Callout -->
+      <div
+        class="no-print mb-6 rounded-xl bg-brand.mint/60 border border-emerald-200 p-4 flex items-center gap-3"
+      >
+        <div
+          class="h-8 w-8 flex items-center justify-center rounded-full bg-emerald-500 text-white"
+        >
+          ✓
+        </div>
+        <p class="text-sm">
+          <strong>Presales tip:</strong> Use this for ballpark budget
+          confidence. Save deep right‑sizing/TCO for after commitment.
+        </p>
+      </div>
+
+      <!-- Grid -->
+      <main class="grid lg:grid-cols-2 gap-6" id="exportArea">
+        <!-- LEFT: Inputs -->
+        <section
+          class="bg-white/95 rounded-2xl shadow-soft border border-slate-200"
+        >
+          <div
+            class="p-4 sm:p-6 border-b border-slate-200 flex items-center justify-between bg-brand.sky/60 rounded-t-2xl"
+          >
+            <h2 class="text-lg font-semibold">Inputs</h2>
+            <span class="text-xs text-slate-600"
+              >All values are monthly unless noted</span
+            >
+          </div>
+
+          <div class="p-4 sm:p-6 space-y-6">
+            <!-- VM Totals -->
+            <div>
+              <h3
+                class="font-medium text-slate-800 mb-3 flex items-center gap-2"
+              >
+                <span class="h-2 w-2 rounded-full bg-brand.blue"></span> 1) VM &
+                Storage Totals
+              </h3>
+              <div class="grid sm:grid-cols-3 gap-4">
+                <label class="block">
+                  <span class="text-sm text-slate-600">Total vCPU</span>
+                  <input
+                    id="inpVcpu"
+                    type="number"
+                    min="0"
+                    step="1"
+                    class="mt-1 w-full rounded-md border-slate-300 focus:border-brand.blue focus:ring-brand.blue"
+                    placeholder="e.g. 32"
+                  />
+                </label>
+                <label class="block">
+                  <span class="text-sm text-slate-600">Total RAM (GB)</span>
+                  <input
+                    id="inpRam"
+                    type="number"
+                    min="0"
+                    step="1"
+                    class="mt-1 w-full rounded-md border-slate-300 focus:border-brand.blue focus:ring-brand.blue"
+                    placeholder="e.g. 128"
+                  />
+                </label>
+                <label class="block">
+                  <span class="text-sm text-slate-600">Storage (GB/mo)</span>
+                  <input
+                    id="inpStorage"
+                    type="number"
+                    min="0"
+                    step="1"
+                    class="mt-1 w-full rounded-md border-slate-300 focus:border-brand.blue focus:ring-brand.blue"
+                    placeholder="e.g. 500"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <!-- Network -->
+            <div>
+              <h3
+                class="font-medium text-slate-800 mb-3 flex items-center gap-2"
+              >
+                <span class="h-2 w-2 rounded-full bg-sky-500"></span> 2) Network
+              </h3>
+              <div class="grid sm:grid-cols-3 gap-4">
+                <label class="block">
+                  <span class="text-sm text-slate-600"
+                    >Internet Egress (GB)</span
+                  >
+                  <input
+                    id="inpEgress"
+                    type="number"
+                    min="0"
+                    step="1"
+                    class="mt-1 w-full rounded-md border-slate-300 focus:border-brand.blue focus:ring-brand.blue"
+                    placeholder="e.g. 1000"
+                  />
+                </label>
+                <label class="block">
+                  <span class="text-sm text-slate-600"
+                    >VPN Tunnels (count)</span
+                  >
+                  <input
+                    id="inpVpn"
+                    type="number"
+                    min="0"
+                    step="1"
+                    class="mt-1 w-full rounded-md border-slate-300 focus:border-brand.blue focus:ring-brand.blue"
+                    placeholder="e.g. 2"
+                  />
+                </label>
+                <label class="block">
+                  <span class="text-sm text-slate-600"
+                    >Add 10–15% Network Overhead</span
+                  >
+                  <select
+                    id="inpNetOverhead"
+                    class="mt-1 w-full rounded-md border-slate-300 focus:border-brand.blue focus:ring-brand.blue"
+                  >
+                    <option value="0">0%</option>
+                    <option value="0.1" selected>10%</option>
+                    <option value="0.15">15%</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <!-- DR -->
+            <div>
+              <h3
+                class="font-medium text-slate-800 mb-3 flex items-center gap-2"
+              >
+                <span class="h-2 w-2 rounded-full bg-amber-400"></span> 3)
+                Backup & DR
+              </h3>
+              <div class="grid sm:grid-cols-3 gap-4 items-end">
+                <label class="block">
+                  <span class="text-sm text-slate-600">DR Strategy</span>
+                  <select
+                    id="inpDr"
+                    class="mt-1 w-full rounded-md border-slate-300 focus:border-brand.blue focus:ring-brand.blue"
+                  >
+                    <option value="1">None</option>
+                    <option value="1.1">Cold (×1.1 on Prod)</option>
+                    <option value="1.3" selected>Warm (×1.3 on Prod)</option>
+                    <option value="1.8">Active–Active (×1.8 on Prod)</option>
+                  </select>
+                </label>
+                <label class="block">
+                  <span class="text-sm text-slate-600">Prod Portion (%)</span>
+                  <input
+                    id="inpProdPct"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="1"
+                    class="mt-1 w-full rounded-md border-slate-300 focus:border-brand.blue focus:ring-brand.blue"
+                    value="40"
+                  />
+                </label>
+                <div class="text-xs text-slate-600">
+                  DR multiplier applies only to the prod portion of base
+                  (vCPU+RAM+Storage).
+                </div>
+              </div>
+            </div>
+
+            <!-- Security -->
+            <div>
+              <h3
+                class="font-medium text-slate-800 mb-3 flex items-center gap-2"
+              >
+                <span class="h-2 w-2 rounded-full bg-rose-400"></span> 4)
+                Security Buffer
+              </h3>
+              <div class="grid sm:grid-cols-3 gap-4 items-end">
+                <label class="block">
+                  <span class="text-sm text-slate-600"
+                    >3rd‑party Appliances?</span
+                  >
+                  <select
+                    id="inpSecurityPreset"
+                    class="mt-1 w-full rounded-md border-slate-300 focus:border-brand.blue focus:ring-brand.blue"
+                  >
+                    <option value="0">No extra</option>
+                    <option value="0.2" selected>+20% buffer</option>
+                    <option value="custom">Custom…</option>
+                  </select>
+                </label>
+                <label class="block" id="customSecWrap" style="display: none">
+                  <span class="text-sm text-slate-600">Custom Buffer (%)</span>
+                  <input
+                    id="inpSecurityPct"
+                    type="number"
+                    min="0"
+                    step="1"
+                    class="mt-1 w-full rounded-md border-slate-300 focus:border-brand.blue focus:ring-brand.blue"
+                    placeholder="e.g. 25"
+                  />
+                </label>
+                <div class="text-xs text-slate-600">
+                  Use when marketplace F5/Fortinet/Palo Alto are in scope.
+                </div>
+              </div>
+            </div>
+
+            <!-- Discounts -->
+            <div>
+              <h3
+                class="font-medium text-slate-800 mb-3 flex items-center gap-2"
+              >
+                <span class="h-2 w-2 rounded-full bg-emerald-400"></span> 5)
+                Commit Discount (CUD)
+              </h3>
+              <div class="grid sm:grid-cols-3 gap-4 items-end">
+                <label class="block">
+                  <span class="text-sm text-slate-600">CUD</span>
+                  <select
+                    id="inpCud"
+                    class="mt-1 w-full rounded-md border-slate-300 focus:border-brand.blue focus:ring-brand.blue"
+                  >
+                    <option value="1" selected>None (×1.00)</option>
+                    <option value="0.7">1‑yr (×0.70)</option>
+                    <option value="0.55">3‑yr (×0.55)</option>
+                  </select>
+                </label>
+                <label class="flex items-center gap-2">
+                  <input
+                    id="applyCudToTotal"
+                    type="checkbox"
+                    class="rounded border-slate-300 text-brand.blue focus:ring-brand.blue"
+                    checked
+                  />
+                  <span class="text-sm text-slate-700"
+                    >Apply CUD to total (ballpark)</span
+                  >
+                </label>
+                <div class="text-xs text-slate-600">
+                  Simple heuristic for early budgeting.
+                </div>
+              </div>
+            </div>
+
+            <!-- Advanced constants accordion -->
+            <details
+              class="group border border-slate-200 rounded-lg bg-brand.gray/40"
+            >
+              <summary
+                class="cursor-pointer list-none p-3 flex items-center justify-between"
+              >
+                <span class="font-medium">Advanced Rate Constants</span>
+                <span class="text-xs text-slate-500 group-open:hidden"
+                  >show</span
+                >
+                <span class="text-xs text-slate-500 hidden group-open:inline"
+                  >hide</span
+                >
+              </summary>
+              <div
+                id="constantsGrid"
+                class="p-4 pt-0 grid sm:grid-cols-3 gap-4 text-sm"
+              >
+                <!-- populated by JS from CONFIG -->
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <!-- RIGHT: Results -->
+        <section
+          class="bg-white/95 rounded-2xl shadow-soft border border-slate-200"
+        >
+          <div
+            class="p-4 sm:p-6 border-b border-slate-200 flex items-center justify-between bg-brand.sky/60 rounded-t-2xl"
+          >
+            <h2 class="text-lg font-semibold">Estimate</h2>
+            <span class="text-xs text-slate-600"
+              >Ballpark only — for budget confidence</span
+            >
+          </div>
+
+          <div class="p-4 sm:p-6 space-y-5">
+            <!-- Base Compute -->
+            <div class="rounded-xl border border-slate-200 p-4 bg-white">
+              <div class="flex items-center justify-between">
+                <h3 class="font-medium">Base (Compute + RAM + Storage)</h3>
+                <div class="font-mono font-semibold text-brand.blue">
+                  $<span id="outBase">0.00</span>/mo
+                </div>
+              </div>
+              <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                <div class="flex justify-between">
+                  <dt>vCPU</dt>
+                  <dd class="font-mono">$<span id="outVcpu">0.00</span></dd>
+                </div>
+                <div class="flex justify-between">
+                  <dt>RAM</dt>
+                  <dd class="font-mono">$<span id="outRam">0.00</span></dd>
+                </div>
+                <div class="flex justify-between">
+                  <dt>Storage</dt>
+                  <dd class="font-mono">$<span id="outStorage">0.00</span></dd>
+                </div>
+              </dl>
+            </div>
+
+            <!-- Network -->
+            <div class="rounded-xl border border-slate-200 p-4 bg-white">
+              <div class="flex items-center justify-between">
+                <h3 class="font-medium">Network</h3>
+                <div class="font-mono font-semibold text-brand.blue">
+                  $<span id="outNetwork">0.00</span>/mo
+                </div>
+              </div>
+              <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                <div class="flex justify-between">
+                  <dt>Egress</dt>
+                  <dd class="font-mono">$<span id="outEgress">0.00</span></dd>
+                </div>
+                <div class="flex justify-between">
+                  <dt>VPN</dt>
+                  <dd class="font-mono">$<span id="outVpn">0.00</span></dd>
+                </div>
+                <div class="flex justify-between">
+                  <dt>Overhead</dt>
+                  <dd class="font-mono">+<span id="outNetOver">0.00</span></dd>
+                </div>
+              </dl>
+            </div>
+
+            <!-- DR -->
+            <div class="rounded-xl border border-slate-200 p-4 bg-white">
+              <div class="flex items-center justify-between">
+                <h3 class="font-medium">
+                  Backup & DR (applied to Prod portion)
+                </h3>
+                <div class="font-mono font-semibold text-brand.blue">
+                  $<span id="outDr">0.00</span>/mo
+                </div>
+              </div>
+              <p class="mt-2 text-xs text-slate-600">
+                DR cost = Prod Portion × Base × (DR Multiplier − 1)
+              </p>
+            </div>
+
+            <!-- Security Buffer -->
+            <div class="rounded-xl border border-slate-200 p-4 bg-white">
+              <div class="flex items-center justify-between">
+                <h3 class="font-medium">Security Buffer</h3>
+                <div class="font-mono font-semibold text-brand.blue">
+                  $<span id="outSecurity">0.00</span>/mo
+                </div>
+              </div>
+              <p class="mt-2 text-xs text-slate-600">
+                Use +20% when marketplace firewalls (F5/Fortinet/Palo Alto) are
+                in scope.
+              </p>
+            </div>
+
+            <!-- Subtotal & CUD -->
+            <div
+              class="rounded-xl border-2 border-brand.yellow bg-brand.sand p-4"
+            >
+              <div class="flex items-center justify-between">
+                <h3 class="font-semibold">Subtotal (pre‑CUD)</h3>
+                <div class="font-mono font-semibold">
+                  $<span id="outSubtotal">0.00</span>/mo
+                </div>
+              </div>
+              <div class="mt-3 flex items-center justify-between">
+                <div class="text-sm text-slate-700">
+                  After Commit Discount (CUD)
+                </div>
+                <div class="font-mono font-bold text-brand.blue">
+                  $<span id="outAfterCud">0.00</span>/mo
+                </div>
+              </div>
+              <div class="mt-2 text-xs text-slate-600">
+                For simplicity, CUD is applied to total. Adjust in architecture
+                phase for precision.
+              </div>
+            </div>
+
+            <!-- Annualized -->
+            <div class="rounded-xl border border-emerald-300 p-4 bg-brand.mint">
+              <div class="flex items-center justify-between">
+                <h3 class="font-semibold">Annualized (×12)</h3>
+                <div class="font-mono font-semibold text-emerald-900">
+                  $<span id="outAnnual">0.00</span>/yr
+                </div>
+              </div>
+            </div>
+
+            <!-- Tips -->
+            <div
+              class="rounded-xl border border-dashed border-slate-300 p-4 bg-white/80"
+            >
+              <h3 class="font-medium">Tips</h3>
+              <ul class="mt-2 list-disc pl-5 text-sm text-slate-700 space-y-1">
+                <li>
+                  Keep this as a <em>ballpark</em> — use Migration Center later
+                  for right‑sizing.
+                </li>
+                <li>
+                  Group by <strong>applications</strong>, not VMs — plan
+                  migration waves.
+                </li>
+                <li>
+                  Modernize opportunistically: Cloud SQL / BigQuery / Cloud Run
+                  where it clearly pays off.
+                </li>
+                <li>
+                  Security buffer covers marketplace NGFW/WAF variability.
+                </li>
+              </ul>
+            </div>
+
+            <div class="pt-2 text-xs text-slate-600">
+              Cloud Confidence Series
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      // === Single JSON-like source of truth ===
+      const CONFIG = {
+        defaults: {
+          example: {
+            vcpu: 32,
+            ram: 128,
+            storage: 500,
+            egressGb: 1000,
+            vpnCount: 2,
+            netOver: 0.1,
+            drMult: 1.3,
+            prodPct: 40,
+            securityPct: 0.2,
+            cud: 0.7,
+          },
+          prodPct: 40,
+          netOver: 0.1,
+          drMult: 1.3,
+          securityPct: 0.2,
+          cud: 1,
+        },
+        rates: {
+          hoursPerMonth: 730,
+          vcpuPerHour: 0.045,
+          ramGbPerHour: 0.006,
+          storageGbPerMonth: 0.08,
+          egressPerGb: 0.09,
+          vpnPerHour: 0.05,
+        },
+        labels: {
+          constants: [
+            { key: "hoursPerMonth", label: "Hours / month" },
+            { key: "vcpuPerHour", label: "vCPU $/hr" },
+            { key: "ramGbPerHour", label: "RAM $/GB/hr" },
+            { key: "storageGbPerMonth", label: "Storage $/GB/mo" },
+            { key: "egressPerGb", label: "Egress $/GB" },
+            { key: "vpnPerHour", label: "VPN $/hr" },
+          ],
+        },
+      };
+
+      // Helpers
+      const el = (id) => document.getElementById(id);
+      const fmt = (n) =>
+        isFinite(n)
+          ? n.toLocaleString(undefined, {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })
+          : "0.00";
+      function valNum(id, def = 0) {
+        const v = parseFloat(el(id).value);
+        return isNaN(v) ? def : v;
+      }
+
+      // Populate constants grid from CONFIG
+      function renderConstants() {
+        const grid = el("constantsGrid");
+        grid.innerHTML = "";
+        CONFIG.labels.constants.forEach(({ key, label }) => {
+          const defVal = CONFIG.rates[key];
+          const idMap = {
+            hoursPerMonth: "rateHours",
+            vcpuPerHour: "rateVcpu",
+            ramGbPerHour: "rateRam",
+            storageGbPerMonth: "rateStorage",
+            egressPerGb: "rateEgress",
+            vpnPerHour: "rateVpn",
+          };
+          const inputId = idMap[key];
+          const wrapper = document.createElement("label");
+          wrapper.className = "block";
+          wrapper.innerHTML = `<span class="text-slate-600">${label}</span>
+          <input id="${inputId}" type="number" step="0.001" class="mt-1 w-full rounded-md border-slate-300 focus:border-brand.blue focus:ring-brand.blue" value="${defVal}" />`;
+          grid.appendChild(wrapper);
+        });
+      }
+
+      // Initial render of constants
+      renderConstants();
+
+      // Calculation
+      function recalc() {
+        const hours = valNum("rateHours", CONFIG.rates.hoursPerMonth);
+        const vcpuRate = valNum("rateVcpu", CONFIG.rates.vcpuPerHour);
+        const ramRate = valNum("rateRam", CONFIG.rates.ramGbPerHour);
+        const storageRate = valNum(
+          "rateStorage",
+          CONFIG.rates.storageGbPerMonth
+        );
+        const egressRate = valNum("rateEgress", CONFIG.rates.egressPerGb);
+        const vpnRate = valNum("rateVpn", CONFIG.rates.vpnPerHour);
+
+        const vcpu = valNum("inpVcpu");
+        const ram = valNum("inpRam");
+        const storage = valNum("inpStorage");
+        const egressGb = valNum("inpEgress");
+        const vpnCount = valNum("inpVpn");
+
+        const netOver = parseFloat(
+          el("inpNetOverhead").value || CONFIG.defaults.netOver
+        );
+        const drMult = parseFloat(el("inpDr").value || CONFIG.defaults.drMult);
+        const prodPct =
+          Math.min(
+            100,
+            Math.max(0, valNum("inpProdPct", CONFIG.defaults.prodPct))
+          ) / 100;
+
+        let secPreset = el("inpSecurityPreset").value;
+        let secPct = 0;
+        if (secPreset === "custom") {
+          secPct =
+            valNum("inpSecurityPct", CONFIG.defaults.securityPct * 100) / 100;
+        } else {
+          secPct = parseFloat(secPreset);
+        }
+
+        const cud = parseFloat(el("inpCud").value || CONFIG.defaults.cud);
+        const applyCudToTotal = el("applyCudToTotal").checked;
+
+        const costVcpu = vcpu * vcpuRate * hours;
+        const costRam = ram * ramRate * hours;
+        const costStorage = storage * storageRate;
+        const base = costVcpu + costRam + costStorage;
+
+        const costEgress = egressGb * egressRate;
+        const costVpn = vpnCount * vpnRate * hours;
+        const networkRaw = costEgress + costVpn;
+        const network = networkRaw * (1 + netOver);
+
+        const drExtra = drMult - 1 > 0 ? base * prodPct * (drMult - 1) : 0;
+
+        const subtotalBeforeSec = base + network + drExtra;
+        const security = subtotalBeforeSec * secPct;
+        const subtotal = subtotalBeforeSec + security;
+
+        const afterCud = applyCudToTotal ? subtotal * cud : subtotal;
+        const annual = afterCud * 12;
+
+        el("outVcpu").textContent = fmt(costVcpu);
+        el("outRam").textContent = fmt(costRam);
+        el("outStorage").textContent = fmt(costStorage);
+        el("outBase").textContent = fmt(base);
+
+        el("outEgress").textContent = fmt(costEgress);
+        el("outVpn").textContent = fmt(costVpn);
+        el("outNetOver").textContent = fmt(network - networkRaw);
+        el("outNetwork").textContent = fmt(network);
+
+        el("outDr").textContent = fmt(drExtra);
+        el("outSecurity").textContent = fmt(security);
+        el("outSubtotal").textContent = fmt(subtotal);
+        el("outAfterCud").textContent = fmt(afterCud);
+        el("outAnnual").textContent = fmt(annual);
+      }
+
+      // Bind change listeners
+      document.addEventListener("input", (e) => {
+        if (e.target.matches("input, select")) recalc();
+      });
+
+      // Buttons
+      document.getElementById("exampleBtn").addEventListener("click", () => {
+        const ex = CONFIG.defaults.example;
+        el("inpVcpu").value = ex.vcpu;
+        el("inpRam").value = ex.ram;
+        el("inpStorage").value = ex.storage;
+        el("inpEgress").value = ex.egressGb;
+        el("inpVpn").value = ex.vpnCount;
+        el("inpNetOverhead").value = String(ex.netOver);
+        el("inpDr").value = String(ex.drMult);
+        el("inpProdPct").value = ex.prodPct;
+        el("inpSecurityPreset").value = String(ex.securityPct); // 0.2
+        el("applyCudToTotal").checked = true;
+        el("inpCud").value = String(ex.cud);
+        el("customSecWrap").style.display = "none";
+        recalc();
+      });
+
+      document.getElementById("resetBtn").addEventListener("click", () => {
+        [
+          "inpVcpu",
+          "inpRam",
+          "inpStorage",
+          "inpEgress",
+          "inpVpn",
+          "inpProdPct",
+          "inpSecurityPct",
+        ].forEach((id) => (el(id).value = ""));
+        el("inpNetOverhead").value = String(CONFIG.defaults.netOver);
+        el("inpDr").value = String(CONFIG.defaults.drMult);
+        el("inpSecurityPreset").value = String(CONFIG.defaults.securityPct);
+        el("customSecWrap").style.display = "none";
+        el("inpCud").value = String(CONFIG.defaults.cud);
+        el("applyCudToTotal").checked = true;
+        recalc();
+      });
+
+      // Export
+      document.getElementById("exportPdfBtn").addEventListener("click", () => {
+        const opt = {
+          margin: [10, 10, 10, 10],
+          filename: "gcp-budget-formula.pdf",
+          image: { type: "jpeg", quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true, logging: false },
+          jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+        };
+        html2pdf().set(opt).from(document.getElementById("exportArea")).save();
+      });
+
+      // Init
+      recalc();
+    </script>
+  </body>
+</html>
